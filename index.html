@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="tr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Harf Defterim</title>
+<style>
+:root{--bg:#e3f1e8;--card:#fff;--ink:#203a33;--btn:#ffd23f;color-scheme:light;box-sizing:border-box;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
+@media(prefers-color-scheme:dark){:root{--bg:#14231f;--card:#21352f;--ink:#eaf6f0;color-scheme:dark}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:18px/1.4 system-ui,sans-serif}
+main{max-width:600px;margin:auto;padding:14px}
+button{font:inherit;font-weight:700;border:2px solid var(--ink);border-radius:12px;background:var(--card);color:var(--ink);padding:10px;cursor:pointer}
+button[aria-pressed=true]{background:var(--btn);color:#203a33}
+.row{display:flex;gap:8px;margin:8px 0}.row button{flex:1}
+#list{display:flex;gap:6px;overflow-x:auto;padding-bottom:8px}
+#list button{flex:none;min-width:56px}
+canvas{display:block;width:100%;aspect-ratio:4/3;background:#fff;border:2px solid var(--ink);border-radius:14px;touch-action:none}
+#msg{min-height:1.6em;font-weight:800;text-align:center;font-size:22px}
+</style></head><body><main>
+<div class="row" id="modes"><button data-m="0">Büyük harf</button><button data-m="1">Küçük harf</button><button data-m="2">Kelime</button></div>
+<div id="list"></div>
+<canvas id="c" width="800" height="600" aria-label="Yazı alanı"></canvas>
+<p id="msg" aria-live="polite"></p>
+<div class="row"><button id="say">Dinle</button><button id="clear">Sil</button><button id="check">Bitirdim</button></div>
+<div class="row"><button id="guide" aria-pressed="true">Örnek açık</button><button id="next">Sıradaki</button></div>
+</main><script>
+const $=i=>document.getElementById(i),c=$("c"),g=c.getContext("2d");
+const U=[..."ABCÇDEFGĞHIİJKLMNOÖPRSŞTUÜVYZ"];
+const W="anne baba ev el at et un su göz kulak burun kedi köpek balık elma armut top kalem kitap okul masa kapı araba güneş ay yıldız çiçek ağaç uçak".split(" ");
+const sets=[U,U.map(x=>x.toLocaleLowerCase("tr")),W];
+let m=0,i=0,show=true,strokes=[],cur=null;
+const mask=document.createElement("canvas");mask.width=800;mask.height=600;const mg=mask.getContext("2d",{willReadFrequently:true});
+function glyph(x,color){const t=sets[m][i];let s=420;x.textAlign="center";x.fillStyle=color;x.font=`${s}px Arial,sans-serif`;const w=x.measureText(t).width;if(w>720){s=s*720/w;x.font=`${s}px Arial,sans-serif`}x.fillText(t,400,430)}
+function line(x,pts,w,col){x.strokeStyle=col;x.lineWidth=w;x.lineCap=x.lineJoin="round";x.beginPath();x.moveTo(...pts[0]);pts.forEach(p=>x.lineTo(...p));x.stroke()}
+function draw(){g.clearRect(0,0,800,600);
+ g.setLineDash([12,10]);[[[0,130],[800,130]],[[0,280],[800,280]]].forEach(l=>line(g,l,2,"#9cc7e8"));g.setLineDash([]);line(g,[[0,430],[800,430]],3,"#e88");
+ if(show)glyph(g,"#d5dbe0");strokes.forEach(s=>line(g,s,20,"#2b59c3"))}
+function pick(n){i=(n+sets[m].length)%sets[m].length;strokes=[];$("msg").textContent="";[...$("list").children].forEach((b,k)=>b.setAttribute("aria-pressed",k==i));$("list").children[i].scrollIntoView({block:"nearest",inline:"center"});draw()}
+function mode(n){m=n;$("list").innerHTML="";sets[m].forEach((t,k)=>{const b=document.createElement("button");b.textContent=t;b.onclick=()=>pick(k);$("list").append(b)});[...$("modes").children].forEach((b,k)=>b.setAttribute("aria-pressed",k==n));pick(0)}
+[...$("modes").children].forEach(b=>b.onclick=()=>mode(+b.dataset.m));
+const pos=e=>{const r=c.getBoundingClientRect();return[(e.clientX-r.left)*800/r.width,(e.clientY-r.top)*600/r.height]};
+c.onpointerdown=e=>{c.setPointerCapture(e.pointerId);const p=pos(e);cur=[p,p];strokes.push(cur);draw()};
+c.onpointermove=e=>{if(cur){cur.push(pos(e));draw()}};
+c.onpointerup=c.onpointercancel=()=>cur=null;
+function score(){
+ const data=(f)=>{mg.clearRect(0,0,800,600);f();return mg.getImageData(0,0,800,600).data};
+ const a=data(()=>glyph(mg,"#000")),mine=data(()=>strokes.forEach(s=>line(mg,s,60,"#000"))),thin=data(()=>strokes.forEach(s=>line(mg,s,20,"#000"))),wide=data(()=>{glyph(mg,"#000");mg.strokeStyle="#000";mg.lineWidth=45;mg.textAlign="center";mg.strokeText(sets[m][i],400,430)});
+ let all=0,hit=0,ink=0,inside=0;
+ for(let k=3;k<a.length;k+=16){if(a[k]>128){all++;if(mine[k]>128)hit++}if(thin[k]>128){ink++;if(wide[k]>128)inside++}}
+ return[hit/all,ink?inside/ink:0]}
+$("check").onclick=()=>{if(!strokes.length)return $("msg").textContent="Önce parmağınla yaz.";
+ const[cover,neat]=score();
+ $("msg").textContent=cover>.75&&neat>.7?"Aferin, çok güzel yazdın! ⭐":cover<=.75?"Az kaldı, harfin her yerinden geç.":"Çizginin üstünden gitmeyi bir daha dene."};
+$("say").onclick=()=>{if(!window.speechSynthesis)return;speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(sets[m][i].toLocaleLowerCase("tr"));u.lang="tr-TR";u.rate=.7;speechSynthesis.speak(u)};
+$("clear").onclick=()=>{strokes=[];$("msg").textContent="";draw()};
+$("guide").onclick=e=>{show=!show;e.target.textContent=show?"Örnek açık":"Örnek kapalı";e.target.setAttribute("aria-pressed",show);draw()};
+$("next").onclick=()=>pick(i+1);
+mode(0);
+</script></body></html>
